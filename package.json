@@ -1,0 +1,1 @@
+{"name":"omart-convertor","private":true,"scripts":{"build":"node build.cjs","test":"node smoke.cjs"},"dependencies":{"pdfjs-dist":"5.6.205","jszip":"3.10.1","pdf-lib":"1.17.1","tesseract.js":"7.0.0","tesseract.js-core":"7.0.0","lucide":"1.8.0"},"devDependencies":{"playwright":"1.62.1"}}
