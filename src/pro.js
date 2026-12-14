@@ -19,12 +19,19 @@ async function ocr(f){
 let pdfDoc=ext(f)==='.pdf'?await render(f):null,total=pdfDoc?.numPages||1,runId=session
 body.innerHTML=bar(opts('langs',['Arabic + English','English','Arabic'])+' Pages <input id="range" value="1-'+total+'">'+btn('go','Recognize text',true))+'<p>First use downloads language data. Your document stays on this device.</p><details><summary>Language files for offline use</summary><p>Select eng.traineddata or ara.traineddata from Tesseract. Compressed .gz files also work.</p><input id="models" type="file" multiple></details><p id="progress" role="status"></p><div id="review"></div>'
 el('go').onclick=safe(async()=>{
-let ids=range(el('range').value,total),langs=['ara+eng','eng','ara'][el('langs').value],urls={},worker,src,out=await make(),text=[],progress=el('progress')
+let ids=range(el('range').value,total),langs=['ara+eng','eng','ara'][el('langs').value],languages={},worker,src,out=await make(),text=[],progress=el('progress')
 el('review').innerHTML=''
 try{
-for(let code of langs.split('+')){progress.textContent='Preparing '+code+' language data…';urls[code]=URL.createObjectURL(await model(code))}
+for(let code of langs.split('+')){progress.textContent='Preparing '+code+' language data…';const data=await model(code)
+languages[code]=await new Promise((resolve,reject)=>{
+ const reader=new FileReader()
+ reader.onload=()=>resolve(reader.result)
+ reader.onerror=()=>reject(reader.error)
+ reader.readAsDataURL(data)
+})}
 if(runId!==session)return
-let loader='const maps='+JSON.stringify(urls)+',net=self.fetch.bind(self);self.fetch=(path,opts)=>{let m=String(path).match(/(ara|eng)\\.traineddata/);return net(m?maps[m[1]]:path,opts)};'
+// Use self-contained language URLs even when a file:// worker cannot fetch a sibling blob.
+const loader='const maps='+JSON.stringify(languages)+',net=self.fetch.bind(self);self.fetch=(path,opts)=>{let m=String(path).match(/(ara|eng)[.]traineddata/);return net(m?maps[m[1]]:path,opts)};'
 src=URL.createObjectURL(new Blob([loader,engineText],{type:'text/javascript'}))
 let current=0
 worker=await Tesseract.createWorker(langs,1,{workerPath:src,workerBlobURL:false,cacheMethod:'none',errorHandler:()=>{},logger:m=>{progress.textContent=(current?'Page '+current+' / '+ids.length+' · ':'')+m.status+' '+Math.round((m.progress||0)*100)+'%'}})
@@ -45,7 +52,7 @@ el('searchable').onclick=safe(async()=>save(await out.save(),'pdf','searchable')
 el('txt').onclick=()=>save($('textarea').value,'txt','ocr')
 el('word').onclick=safe(async()=>save(await word($('textarea').value),'docx','ocr'))
 }catch(e){progress.textContent='Recognition stopped.';throw Error(e.message||String(e))}
-finally{await worker?.terminate();if(src)URL.revokeObjectURL(src);Object.values(urls).forEach(v=>URL.revokeObjectURL(v))}
+finally{await worker?.terminate();if(src)URL.revokeObjectURL(src)}
 })
 }
 async function forms(f){
@@ -203,8 +210,12 @@ if(a){el('findText').value='';listRuns();select(a);$('#runs .on')?.scrollIntoVie
 if(!state.items.length){el('preview').insertAdjacentHTML('afterbegin','<p>No selectable text on this page. '+btn('scan','Run OCR')+'</p>');el('scan').onclick=safe(()=>ocr(f))}
 await redraw()
 }
+async function navigate(delta){
+ el('prev').disabled=el('next').disabled=true
+ try{await show(n+delta)}finally{el('prev').disabled=n===1;el('next').disabled=n===reader.numPages}
+}
 el('findText').oninput=listRuns;el('value').oninput=info
-el('prev').onclick=safe(()=>show(Math.max(1,n-1)));el('next').onclick=safe(()=>show(Math.min(reader.numPages,n+1)))
+el('prev').onclick=safe(()=>navigate(-1));el('next').onclick=safe(()=>navigate(1))
 el('apply').onclick=safe(async()=>{if(!selected)return;undo.push([n,selected,selected.value]);selected.value=el('value').value.replace(/[\n\r]+/g,' ');await redraw()})
 el('undo').onclick=safe(async()=>{if(!undo.length)return;let [k,a,v]=undo.pop();a.value=v;await show(k);select(a)})
 el('go').onclick=safe(async()=>save(await build(),'pdf'))

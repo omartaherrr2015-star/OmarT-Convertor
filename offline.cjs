@@ -6,5 +6,5 @@ js=js.replace("import('./pdf.min.mjs')","import(pdfURL)").replace("'./pdf.worker
 js="function moduleURL(raw){return URL.createObjectURL(new Blob([Uint8Array.from(atob(raw),c=>c.charCodeAt(0))],{type:'text/javascript'}))}\nconst pdfURL=moduleURL('"+encoded('pdf.min.mjs')+"'),workerURL=moduleURL('"+encoded('pdf.worker.min.mjs')+"');\n"+js
 }
 return '<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>'})
-html=html.replace('</html>',()=>'<template>'+['pdf-lib','jszip','pdfjs','lucide','tesseract'].map(n=>read(n+'-license.txt').replaceAll('<','&lt;')).join('\n')+'</template></html>')
+html=html.replace('</html>',()=>'<template>'+['pdf-lib','jszip','pdfjs','lucide','tesseract','core'].map(n=>read(n+'-license.txt').replaceAll('<','&lt;')).join('\n')+'</template></html>')
 fs.writeFileSync('dist/OmarT-convertor.html',html)

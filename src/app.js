@@ -24,7 +24,11 @@ const data=[
 ['CSV to Excel','Turn comma-separated data into an XLSX file.','SC','Sheet','#09a080'],
 ['Add Page Numbers','Number PDF pages in the footer.','P','Hash','#4483ec'],
 ['Watermark PDF','Stamp a text watermark on every page.','P','Stamp','#9950ef']]
-let favorites=JSON.parse(localStorage.favorites||'[]'),category='',list=false
+let favorites=[],category='',list=false
+try{
+ const saved=JSON.parse(localStorage.getItem('favorites'))
+ if(Array.isArray(saved)) favorites=saved.filter(Number.isInteger)
+}catch{} // Restricted storage must not prevent opening a local file.
 const cats=['All tools','PDF','Images','Spreadsheets','Documents','Convert'],codes=['','P','I','S','D','C']
 function fileIcon(i){
 let [title,,group,n,c]=data[i],letter=n.length===1,back=[1,2,4,5,6,7,8,9].includes(i),rev=[5,7,8].includes(i)
@@ -39,12 +43,12 @@ el('fav').innerHTML=ic('Heart')+'<span>Favorites</span>'
 el('fav').onclick=()=>filter(category==='F'?'':'F')
 $('#searchbox i').innerHTML=ic('Search',22)
 el('nav').innerHTML=['PDF tools','Image tools','Office tools','Convert'].map((x,i)=>'<div><button onclick="menu('+i+')">'+x+ic('ChevronDown',15)+'</button><aside hidden></aside></div>').join('')
-function menusOff(){document.querySelectorAll('aside').forEach(a=>a.hidden=true)}
+function menusOff(){document.querySelectorAll('nav aside').forEach(a=>a.hidden=true)}
 document.addEventListener('click',e=>{if(!e.target.closest('nav'))menusOff()})
-function menu(i){let a=document.querySelectorAll('aside')[i],show=a.hidden;menusOff();if(show){a.hidden=false;a.innerHTML=data.map(([t,,g],j)=>[...['P','I','SD','C'][i]].some(k=>g.includes(k))?'<button onclick="menusOff();choose('+j+')">'+t+'</button>':'').join('')}}
+function menu(i){let a=document.querySelectorAll('nav aside')[i],show=a.hidden;menusOff();if(show){a.hidden=false;a.innerHTML=data.map(([t,,g],j)=>[...['P','I','SD','C'][i]].some(k=>g.includes(k))?'<button onclick="menusOff();choose('+j+')">'+t+'</button>':'').join('')}}
 function filter(c){category=c;el('query').value='';draw()}
 function reset(){filter('');window.scrollTo(0,0)}
-function heart(i){favorites=favorites.includes(i)?favorites.filter(x=>x!==i):favorites.concat(i);localStorage.favorites=JSON.stringify(favorites);draw()}
+function heart(i){favorites=favorites.includes(i)?favorites.filter(x=>x!==i):favorites.concat(i);try{localStorage.setItem('favorites',JSON.stringify(favorites))}catch{}draw()}
 function draw(){
 el('fav').classList.toggle('on',category==='F')
 el('tabs').innerHTML=cats.map((t,i)=>'<button class="'+(category===codes[i]?'active':'')+'" onclick="filter(codes['+i+'])">'+ic(['LayoutGrid','FileText','Image','Sheet','FilePenLine','ArrowLeftRight'][i],17)+t+'</button>').join('')

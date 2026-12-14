@@ -13,7 +13,7 @@ if(!modal.open)modal.showModal()
 pick.onchange=()=>receive([...pick.files])
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>{e.preventDefault();if(!modal.open)choose(-1);receive([...e.dataTransfer.files])}
-function safe(fn){return async e=>{let s=session,b=e?.currentTarget;clearResult();if(b)b.disabled=true;try{await fn(e)}catch(err){if(s===session)el('error').textContent=err.message||'Could not read this file.'}finally{if(b)b.disabled=false}}}
+function safe(fn){return async e=>{let s=session,b=e?.currentTarget;clearResult();let label=b?.textContent;if(b)b.disabled=true;try{await fn(e)}catch(err){if(s===session)el('error').textContent=err.message||'Could not read this file.'}finally{if(b?.id==='go'&&b.textContent.startsWith('Processing '))b.textContent=label;if(b&&!['prev','next','undo','apply'].includes(b.id))b.disabled=false}}}
 function save(bytes,ext,tag='edited'){
 clearResult();url=URL.createObjectURL(new Blob([bytes],{type:ext==='pdf'?'application/pdf':'application/octet-stream'}))
 let a=document.createElement('a');a.className='primary';a.download=base+'-'+tag+'.'+ext;a.href=url;a.textContent='Download '+ext.toUpperCase()+' · '+(new Blob([bytes]).size<1024?new Blob([bytes]).size+' B':(new Blob([bytes]).size/1024).toFixed(1)+' KB');el('result').append(a);a.scrollIntoView({block:'nearest'})
@@ -53,12 +53,12 @@ el('go').onclick=safe(async()=>{
 let out=await make(),zip=new JSZip()
 if([2,14,15].includes(i)){
 let ids=range(el('range').value,n)
-if(i===15){for(let j of new Set(ids)){let p=d.getPage(j);p.setRotation(PDFLib.degrees(p.getRotation().angle+90*(1+ +el('turn').value)))}out=d}
+if(i===15){out=await read(f);for(let j of new Set(ids)){let p=out.getPage(j);p.setRotation(PDFLib.degrees((p.getRotation().angle+90*(1+ +el('turn').value))%360))}}
 else if(i===2&&+el('split').value){for(let j of new Set(ids)){let one=await make();one.addPage((await one.copyPages(d,[j]))[0]);zip.file('page-'+(j+1)+'.pdf',await one.save())}return save(await zip.generateAsync({type:'blob'}),'zip','split')}
 else for(let j of ids)out.addPage((await out.copyPages(d,[j]))[0])
 }else if(i===22||i===23){
-out=d;let label=el('stamp')?.value.trim();if(i===23&&!label)throw Error('Enter watermark text.')
-for(let p of d.getPages()){let w=p.getWidth(),h=p.getHeight(),c=canvas(w*2,h*2),g=context(c);g.textAlign='center';g.font=i===22?'24px Arial':'bold 110px Arial';g.fillStyle=i===22?'#252537':'#66667755';g.translate(w,i===22?h*2-36:h);if(i===23)g.rotate(-.55);g.fillText(label||String(d.getPages().indexOf(p)+1),0,0,w*1.8);p.drawImage(await d.embedPng(await (await blob(c)).arrayBuffer()),{width:w,height:h})}
+out=await read(f);let label=el('stamp')?.value.trim();if(i===23&&!label)throw Error('Enter watermark text.')
+for(let p of out.getPages()){let w=p.getWidth(),h=p.getHeight(),c=canvas(w*2,h*2),g=context(c);g.textAlign='center';g.font=i===22?'24px Arial':'bold 110px Arial';g.fillStyle=i===22?'#252537':'#66667755';g.translate(w,i===22?h*2-36:h);if(i===23)g.rotate(-.55);g.fillText(label||String(out.getPages().indexOf(p)+1),0,0,w*1.8);p.drawImage(await out.embedPng(await (await blob(c)).arrayBuffer()),{width:w,height:h})}
 }else{
 let reader=await render(f),rows=[],fmt=+el('format')?.value?'png':'jpeg'
 for(let j=1;j<=n;j++){
@@ -79,6 +79,7 @@ save(bytes,'pdf',i===3?'compressed':'edited')
 })
 })
 function multi(i){
+clearResult()
 body.innerHTML=files.map((f,j)=>bar(esc(f.name)+btn('up'+j,ic('MoveUp'))+btn('del'+j,ic('Trash2')))).join('')+bar(btn('add','Add files')+btn('go',data[i][0],true))
 files.forEach((f,j)=>{el('up'+j).disabled=!j;el('up'+j).onclick=()=>{files.splice(j-1,0,...files.splice(j,1));multi(i)};el('del'+j).onclick=()=>{files.splice(j,1);multi(i)}})
 el('add').onclick=()=>{pick.value='';pick.onchange=()=>{files.push(...pick.files);multi(i)};pick.click()}
@@ -100,7 +101,7 @@ function copy(a){let b=canvas(a.width,a.height);context(b).drawImage(a,0,0);retu
 function remember(){history.push([source,copy(overlay)]);if(history.length>8)history.shift();layers[n]=overlay;clearResult()}
 el('undo').onclick=()=>{if(!history.length)return;[source,overlay]=history.pop();layers[n]=overlay;c.width=source.width;c.height=source.height;if(!isPdf)el('width').value=c.width;paint();clearResult()}
 if(isPdf){
-for(let [key,delta] of [['prev',-1],['next',1]])el(key).onclick=safe(async()=>{el('prev').disabled=el('next').disabled=true;source=await pageCanvas(d,n+delta,2);n+=delta;init()})
+for(let [key,delta] of [['prev',-1],['next',1]])el(key).onclick=safe(async()=>{el('prev').disabled=el('next').disabled=true;try{source=await pageCanvas(d,n+delta,2);n+=delta;init()}finally{el('prev').disabled=n===1;el('next').disabled=n===d.numPages}})
 for(let [key,delta] of [['minus',-25],['plus',25]])el(key).onclick=()=>{zoom=Math.max(50,Math.min(300,zoom+delta));c.style.maxWidth=zoom+'%'}
 }
 function change(t){el(tool).classList.remove('on');tool=t;el(t).classList.add('on');el('tip').textContent=t==='Text'?'Enter text, then click where it should appear.':t==='Image'?'Choose an image, then drag a rectangle to place it.':t==='Draw'?'Draw or sign directly on the page.':'Drag a rectangle on the page.'}
@@ -145,10 +146,12 @@ function col(n){return (n>=26?col(Math.floor(n/26)-1):'')+String.fromCharCode(65
 const numeric=v=>/^-?(0|[1-9]\d*)(\.\d+)?$/.test(v)&&v.length<=15
 const workbook=rows=>office(false,rows.map((r,j)=>'<row r="'+(j+1)+'">'+r.map((v,k)=>'<c r="'+col(k)+(j+1)+'" '+(numeric(v)?'t="n"><v>'+v+'</v>':'t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is>')+'</c>').join('')+'</row>').join(''))
 function csvRows(t){
+t=t.replace(/^\uFEFF/,'')
 let rows=[],r=[],s='',quoted=false
 for(let j=0;j<t.length;j++){let a=t[j];if(a==='"'){if(quoted&&t[j+1]===a){s+=a;j++}else quoted=!quoted}
-else if(!quoted&&a===','){r.push(s);s=''}else if(!quoted&&a==='\n'){r.push(s);rows.push(r);r=[];s=''}else if(a!=='\r'||quoted)s+=a}
-if(s||r.length)rows.push([...r,s]);return rows.length?rows:[['']]
+else if(!quoted&&a===','){r.push(s);s=''}else if(!quoted&&(a==='\n'||a==='\r')){if(a==='\r'&&t[j+1]==='\n')j++;r.push(s);rows.push(r);r=[];s=''}else if(a!=='\r'||quoted)s+=a}
+if(quoted)throw Error('CSV contains an unclosed quoted field.')
+if(s||r.length||t.endsWith('"'))rows.push([...r,s]);return rows.length?rows:[['']]
 }
 async function spreadsheet(i,f){
 let z,strings=[],tabs=['Sheet1'],paths=[],idx=0,page,rows,refs,offset=0
@@ -182,7 +185,7 @@ nodes(page,'dimension')[0]?.remove()
 }
 function show(){
 let w=rows.reduce((a,r)=>Math.max(a,r.length),6),end=Math.min(offset+80,Math.max(rows.length+1,8))
-el('rows').textContent=(offset+1)+' – '+end;el('prev').disabled=!offset;el('next').disabled=end>=rows.length
+el('rows').textContent=(offset+1)+' – '+end;el('prev').disabled=!offset;el('next').disabled=end>rows.length
 let html='<table><tr><th></th>'+Array.from({length:w},(_,k)=>'<th>'+col(k)+'</th>').join('')+'</tr>'
 for(let j=offset;j<end;j++){html+='<tr><th>'+(j+1)+'</th>';for(let l=0;l<w;l++){let c=refs?.get(col(l)+(j+1)),formula=c&&nodes(c,'f')[0];html+='<td '+(formula?'title="Formula" style="background:#eeebff"':'contenteditable="plaintext-only"')+'>'+esc(rows[j]?.[l]||(formula?'='+formula.textContent:''))+'</td>'}html+='</tr>'}
 $('.sheet').innerHTML=html+'</table>';$('.sheet').scrollTop=0
